@@ -111,6 +111,27 @@ A layer's **`exit`** picks how it leaves, by role:
 | `gustDisperse` | volume, ground | thins slowly from 30% while it grows 1.35×, and lives 1.5× longer |
 | `sinkFade` | debris | solid until its last 15%, then fades |
 
+## Curve files
+
+A curve editor writes `curves/<kit>.json` beside the kit (the plugin reads `ServerStorage.EasyVFX_Curves`, the evfx
+tools `curves/` in each `EVFX_KITS` directory):
+
+```json
+{ "kit": "fire", "preset": "fire_pit", "length": 3,
+  "tracks": { "SmokeBurst/SootPlume": {
+    "pacing": { "keys": [{ "t": 0.45, "v": 0, "ease": "outQuad" }, { "t": 0.6, "v": 1, "ease": "hold" }, { "t": 1, "v": 0 }] },
+    "lifetime": { "value": [1.1, 1.5] } } } }
+```
+
+- A track is a kit layer and a part's `name` (or the layer alone for all its parts); a property is the part's own
+  field name, or `pacing`. It holds `keys` or `value`; `reference` is a guide line the editor draws and EasyVFX
+  ignores.
+- A key's `ease` shapes the segment to the next key: `hold`, `linear` or a named ease above.
+- `pacing` is in seconds of effect time and 0 to 1 of the part's peak (a stream's `rate`, a burst's count spread
+  over the window). The part streams from where the curve leaves 0 to where it returns: `delay` and `streamFor`
+  come from the curve, its rate over the window is a `RateSequence`. A curve that never leaves 0 leaves the part out.
+- Other properties are over the particle's life (0 to 1) or a number, and replace the kit's.
+
 ## One clock per effect
 
 Every delayed emit, light or beam pulse, shell and shape of a play now runs on the runtime's effect driver. A

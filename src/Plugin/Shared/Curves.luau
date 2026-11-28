@@ -209,4 +209,110 @@ function Curves.exit(name: string, transparency: any, size: any): (any, any, num
 	return newT, newS, preset.life or 1
 end
 
+------------------------------------------------------------------------------------
+-- Tracks: keys {t, v, ease} drawn in a curve editor (a game's dev studio writes them to
+-- curves/<kit>.json, docs/vfx-grammar.md "Curve files"). A key's ease shapes the segment from
+-- it to the next; "hold" keeps its value until the next key, then jumps.
+------------------------------------------------------------------------------------
+
+export type Key = { t: number, v: number, ease: string? }
+
+local function segment(a: Key, b: Key, t: number): number
+	if a.ease == "hold" then
+		return if t >= b.t then b.v else a.v
+	end
+	local f = Curves.ease(a.ease) or Curves.ease("linear") :: (number) -> number
+	local span = b.t - a.t
+	local u = if span > 1e-6 then math.clamp((t - a.t) / span, 0, 1) else 1
+	return a.v + (b.v - a.v) * f(u)
+end
+
+--- A track's value at time t: the first key's value before it, the last key's after it.
+function Curves.trackAt(keys: { Key }, t: number): number
+	if #keys == 0 then
+		return 0
+	end
+	if t <= keys[1].t then
+		return keys[1].v
+	end
+	for i = 2, #keys do
+		if t < keys[i].t then
+			return segment(keys[i - 1], keys[i], t)
+		end
+	end
+	return keys[#keys].v
+end
+
+--- Where a track is on: from the last zero before it first rises to the first zero after it
+--- last falls. nil when it never leaves 0.
+function Curves.trackSpan(keys: { Key }): (number?, number?)
+	local first, last
+	for i, k in keys do
+		if k.v > 0 then
+			first = first or (if i > 1 then keys[i - 1].t else k.t)
+			last = if i < #keys then keys[i + 1].t else k.t
+		end
+	end
+	return first, last
+end
+
+--- The area under a track between two times (value x seconds).
+function Curves.trackArea(keys: { Key }, from: number, to: number): number
+	local n = 200
+	local step = (to - from) / n
+	local sum = 0
+	for i = 0, n - 1 do
+		sum += Curves.trackAt(keys, from + (i + 0.5) * step) * step
+	end
+	return sum
+end
+
+--- Keypoints {{t, v}} of a track between two times, the times made 0..1 over that window and
+--- the values multiplied by scale: each key that falls inside, a hold's jump as two points, the
+--- eased segments sampled between, at most 20 points (Roblox's NumberSequence limit).
+function Curves.trackKeypoints(keys: { Key }, from: number, to: number, scale: number?): { { number } }
+	local mul = scale or 1
+	local span = math.max(1e-6, to - from)
+	local times = { from }
+	local inside = 0
+	for _, k in keys do
+		if k.t > from and k.t < to then
+			inside += 1
+		end
+	end
+	local per = math.max(1, math.floor((MAX_POINTS - 2 - inside * 2) / math.max(1, inside + 1)))
+	local function addSegment(a: number, b: number, ease: string?)
+		if ease == "hold" then
+			table.insert(times, math.max(a, b - 1e-3))
+		elseif ease ~= "linear" then
+			for i = 1, per - 1 do
+				table.insert(times, a + (b - a) * i / per)
+			end
+		end
+		table.insert(times, b)
+	end
+	local cursor, ease = from, nil
+	for i, k in keys do
+		if k.t <= from then
+			ease = k.ease
+		elseif k.t < to then
+			addSegment(cursor, k.t, if i > 1 then keys[i - 1].ease else "linear")
+			cursor = k.t
+			ease = k.ease
+		end
+	end
+	addSegment(cursor, to, ease)
+	local points = {}
+	for _, t in times do
+		local rel = (t - from) / span
+		if (#points == 0 or rel > points[#points][1] + 1e-4) and #points < MAX_POINTS then
+			table.insert(points, { rel, Curves.trackAt(keys, t) * mul })
+		end
+	end
+	if points[#points][1] < 1 then
+		points[#points] = { 1, Curves.trackAt(keys, to) * mul }
+	end
+	return points
+end
+
 return Curves

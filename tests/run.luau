@@ -1223,6 +1223,119 @@ do
 	check(Builder.layerKey("3:a") == "3:a", "a short key is kept as it is")
 end
 
+print("== Curve files pace a kit's parts")
+do
+	local Curves = H.require("Shared/Curves")
+	local keys = {
+		{ t = 0.5, v = 0, ease = "linear" },
+		{ t = 1, v = 1, ease = "hold" },
+		{ t = 1.5, v = 1, ease = "linear" },
+		{ t = 2, v = 0 },
+	}
+	check(Curves.trackAt(keys, 0) == 0 and Curves.trackAt(keys, 0.75) == 0.5, "a track eases between its keys")
+	check(Curves.trackAt(keys, 1.25) == 1 and Curves.trackAt(keys, 3) == 0, "a hold keeps its value; after the last key, its value")
+	local from, to = Curves.trackSpan(keys)
+	check(from == 0.5 and to == 2, "a track is on from its last zero to its next zero (" .. tostring(from) .. ", " .. tostring(to) .. ")")
+	check(math.abs(Curves.trackArea(keys, 0.5, 2) - 1) < 0.01, "a track's area is value x seconds")
+	local points = Curves.trackKeypoints(keys, 0.5, 2, 100)
+	check(#points <= 20 and points[1][1] == 0 and points[#points][1] == 1, "keypoints span the window in at most 20 points")
+	local peak = 0
+	for _, p in points do
+		peak = math.max(peak, p[2])
+	end
+	check(peak == 100, "keypoints carry the scale")
+	local eased = Curves.trackKeypoints({ { t = 0, v = 0, ease = "inOutSine" }, { t = 1, v = 1 } }, 0, 1)
+	check(#eased > 2 and #eased <= 20, "an eased segment is sampled (" .. #eased .. " points)")
+
+	Presets.registerCurves({
+		kit = "curve_test",
+		preset = "curve_test",
+		length = 3,
+		tracks = {
+			["Smoke/Plume"] = {
+				pacing = { keys = keys },
+				transparency = { keys = { { t = 0, v = 1, ease = "linear" }, { t = 0.5, v = 0.6 }, { t = 1, v = 1 } } },
+				lifetime = { value = { 0.2, 0.3 } },
+			},
+			["Smoke/Gone"] = { pacing = { keys = { { t = 0, v = 0 }, { t = 1, v = 0 } } } },
+		},
+	})
+	local kit = {
+		preset = "curve_test",
+		order = { "Smoke" },
+		picks = { Smoke = "A" },
+		layers = {
+			Smoke = {
+				A = {
+					note = "",
+					layers = {
+						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Plume", burst = 30, delay = 0.1, lifetime = { 1, 1 } }),
+						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Gone", burst = 5 }),
+						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Kept", burst = 7, delay = 0.2 }),
+					},
+				},
+			},
+		},
+	}
+	local layers = Presets.kitLayers(kit)
+	check(#layers == 2, "a part whose pacing never leaves 0 is left out (" .. #layers .. " parts)")
+	local plume, kept = layers[1], layers[2]
+	check(plume.burst == nil and plume.delay == 0.5 and plume.streamFor == 1.5, "pacing sets a part's start and length")
+	check(math.abs(plume.rate - 30) < 0.5, "a burst's count is spread so the total stays (peak " .. tostring(plume.rate) .. ")")
+	check(plume.lifetime[1] == 0.2 and #plume.transparency >= 3, "other properties replace the part's own")
+	check(kept.burst == 7 and kept.delay == 0.2, "a part with no track keeps its numbers")
+	check(kit.layers.Smoke.A.layers[1].burst == 30, "the kit's own layer is left untouched")
+
+	Presets.register({
+		presets = {
+			{ id = "curve_test", category = "impact", name = { vi = "x", en = "x" }, desc = { vi = "x", en = "x" }, kind = "burst", defaults = {}, layers = layers },
+		},
+	})
+	local p = roblox.Instance.new("Part")
+	p.Parent = H.workspace
+	local params = Builder.defaultParams("curve_test")
+	params.trigger = "Script"
+	local root = Builder.create(
+		params,
+		{ cframe = roblox.CFrame.new(), size = roblox.Vector3.new(4, 4, 4), parent = p },
+		(function()
+			local assets = { cc0_fb_wispy_smoke_01 = "rbxassetid://1" }
+			for _, key in {
+				"slash_arc", "slash_fiber", "slash_clean", "slash_glow", "slash_core", "spark_star", "spark_streak",
+				"glow_soft", "ring_wave", "flip_slash", "flip_impact", "flip_smoke", "flip_electric",
+			} do
+				assets[key] = "rbxassetid://" .. (1000 + #key)
+			end
+			local serde = require("@lune/serde")
+			for key in serde.decode("json", require("@lune/fs").readFile("pack/generated/manifest.json")).textures do
+				assets[key] = "rbxassetid://" .. (2000 + #key)
+			end
+			return assets
+		end)()
+	)
+	local paced, still
+	for _, d in root:GetDescendants() do
+		if d:IsA("ParticleEmitter") then
+			if typeof(d:GetAttribute("RateSequence")) == "NumberSequence" then
+				paced = d
+			else
+				still = d
+			end
+		end
+	end
+	check(paced ~= nil and paced:GetAttribute("EmitDuration") == 1.5 and paced:GetAttribute("EmitDelay") == 0.5, "the builder writes a paced stream's window and RateSequence")
+	check(still ~= nil and still:GetAttribute("EmitCount") ~= nil, "an unpaced burst stays a burst")
+	if paced then
+		EasyVFX.PlayLocal(root)
+		for _ = 1, 150 do
+			task.wait()
+		end
+		local emitted = paced:GetAttribute("VFX_Emitted") or 0
+		check(emitted >= 20 and emitted <= 40, "a paced stream emits about its burst's count (" .. tostring(emitted) .. ")")
+	end
+	p:Destroy()
+end
+
 print("== Server mode forwards to clients")
 H.setMode("server")
 do
