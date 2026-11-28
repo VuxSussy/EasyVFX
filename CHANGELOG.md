@@ -4,6 +4,12 @@ All notable changes to EasyVFX are listed here. Versions follow [Semantic Versio
 
 ## [Unreleased]
 
+### Curve files
+- A game keeps `curves/<kit>.json` beside `kits/`: per kit layer and part (`"<Layer>/<part>"`, or `"<Layer>"` for every part of it), per property. `Presets.registerCurves` takes one by preset id and `Presets.kitLayers` lays it over the picked parts ([grammar](docs/vfx-grammar.md#curve-files)).
+- `pacing` (keys in seconds of effect time, 0 to 1 of the part's peak) makes a particle part a stream from where its curve leaves 0 to where it returns: its rate over that window becomes a `RateSequence`, which the runtime's `<Property>Sequence` path already plays (measured in Studio: a 0 to 300 to 0 sequence over 8 s drew a rise and fall while a flat 150 stayed flat). A burst's count is spread so the total stays.
+- Any other property named by the part's own field replaces it: `keys` as a curve over the particle's life, `value` as a number or `{min, max}`.
+- The runtime counts what each emitter emits in `VFX_Emitted`; the timeline keeps a paced stream's rate per frame and the offline preview counts its particles by the rate's running total.
+
 ### Beams take `zOffset`
 - A beam layer takes `zOffset`, as a particle layer does: Roblox sorts each see-through beam and emitter on its own, so a panel built of several flat beams drew one piece in front of the sprites over it and the next behind them when seen at a slant (a portal's arch from behind). A small negative `zOffset` on the panel's beams keeps them all behind.
 
