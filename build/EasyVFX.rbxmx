@@ -30,6 +30,21 @@ local Presets = require(script.Shared.Presets)
 -- ServerStorage.EasyVFX_Kits returns function(lib) -> { kits, presets }. Loaded before the
 -- panel reads the preset list; one that fails is skipped with a warning
 do
+	-- their curve files (curves/<kit>.json) first, from ServerStorage.EasyVFX_Curves, so the kits'
+	-- picked parts take them
+	local curves = game:GetService("ServerStorage"):FindFirstChild("EasyVFX_Curves")
+	if curves then
+		for _, module in curves:GetChildren() do
+			if module:IsA("ModuleScript") then
+				local ok, err = pcall(function()
+					Presets.registerCurves((require :: any)(module))
+				end)
+				if not ok then
+					warn(`EasyVFX: curves {module.Name} failed to load: {err}`)
+				end
+			end
+		end
+	end
 	local folder = game:GetService("ServerStorage"):FindFirstChild("EasyVFX_Kits")
 	if folder then
 		for _, module in folder:GetChildren() do
@@ -2802,6 +2817,7 @@ local function stream(e: ParticleEmitter, delay: number, duration: number, quali
 		if n > 0 then
 			owed -= n
 			e:Emit(n)
+			e:SetAttribute("VFX_Emitted", num(e, "VFX_Emitted", 0) + n)
 		end
 	end, function()
 		if pulseTokens[e] == token and alive(e) then
@@ -3020,6 +3036,7 @@ function EasyVFX.PlayLocal(target: Instance | string, at: CFrame?): number
 			d.Rotation = NumberRange.new(angle)
 		end
 		d:Emit(n)
+		d:SetAttribute("VFX_Emitted", num(d, "VFX_Emitted", 0) + n)
 	end
 	local length = playSequences(root, ctx)
 	for _, d in root:GetDescendants() do
@@ -3733,6 +3750,8 @@ end
 local function resolveColor(token: any, params: Params): Color3
 	if typeof(token) == "Color3" then
 		return token
+	elseif type(token) == "string" and token:match("^#%x%x%x%x%x%x$") then
+		return Color3.fromHex(token)
 	elseif token == "p" then
 		return params.color1
 	elseif token == "s" then
@@ -3752,6 +3771,28 @@ end
 
 local function colorSequence(spec: any, params: Params): ColorSequence
 	local list = if type(spec) == "table" then spec else { spec or "p" }
+	-- timed stops ({ t, color } over the particle's life, a curve file's colour): kept at their times,
+	-- the first pulled to 0 and the last to 1 as Roblox needs, at most 20
+	if type(list[1]) == "table" and list[1].t ~= nil then
+		local stops: { { t: number, color: any } } = table.clone(list)
+		table.sort(stops, function(a: { t: number, color: any }, b: { t: number, color: any }): boolean
+			return a.t < b.t
+		end)
+		local points = {}
+		for i, stop in stops do
+			if #points >= 20 then
+				break
+			end
+			local t = if i == 1 then 0 elseif i == #stops then 1 else math.clamp(stop.t, 0, 1)
+			if #points == 0 or t > points[#points].Time + 1e-4 then
+				table.insert(points, ColorSequenceKeypoint.new(t, resolveColor(stop.color, params)))
+			end
+		end
+		if #points == 1 then
+			table.insert(points, ColorSequenceKeypoint.new(1, points[1].Value))
+		end
+		return ColorSequence.new(points)
+	end
 	if #list <= 1 then
 		return ColorSequence.new(resolveColor(list[1], params))
 	end
@@ -4033,6 +4074,7 @@ LayerBuilders.particles = function(ctx, key, layer)
 		-- `every` (seconds): a loop's burst fires again every this long inside each cycle
 		-- (VFX_Interval), so one effect can hold a fast pulse and a slower, uneven rhythm
 		e:SetAttribute("VFX_Every", if type(layer.every) == "number" and layer.every > 0 then layer.every else nil)
+		e:SetAttribute("RateSequence", nil)
 	else
 		e.Rate = math.min(Builder.MAX_RATE, (layer.rate or 10) * params.amount)
 		setStreaming(e, ctx, function()
@@ -4046,6 +4088,13 @@ LayerBuilders.particles = function(ctx, key, layer)
 			e:SetAttribute("EmitDelay", (layer.delay or 0) * params.lifetime)
 			e:SetAttribute("EmitDuration", layer.streamFor * params.lifetime)
 		end
+		-- a paced stream (a curve file's `pacing`): the runtime follows this Rate over EmitDuration
+		e:SetAttribute(
+			"RateSequence",
+			if layer.rateSequence and not ctx.alwaysOn
+				then numberSequence(layer.rateSequence, params.amount, 0, Builder.MAX_RATE)
+				else nil
+		)
 	end
 end
 
@@ -4724,6 +4773,112 @@ function Curves.exit(name: string, transparency: any, size: any): (any, any, num
 		newS = { from = start, to = start * (preset.size.scale or 1), hold = preset.size.hold or 0, ease = preset.size.ease or "linear" }
 	end
 	return newT, newS, preset.life or 1
+end
+
+------------------------------------------------------------------------------------
+-- Tracks: keys {t, v, ease} drawn in a curve editor (a game's dev studio writes them to
+-- curves/<kit>.json, docs/vfx-grammar.md "Curve files"). A key's ease shapes the segment from
+-- it to the next; "hold" keeps its value until the next key, then jumps.
+------------------------------------------------------------------------------------
+
+export type Key = { t: number, v: number, ease: string? }
+
+local function segment(a: Key, b: Key, t: number): number
+	if a.ease == "hold" then
+		return if t >= b.t then b.v else a.v
+	end
+	local f = Curves.ease(a.ease) or Curves.ease("linear") :: (number) -> number
+	local span = b.t - a.t
+	local u = if span > 1e-6 then math.clamp((t - a.t) / span, 0, 1) else 1
+	return a.v + (b.v - a.v) * f(u)
+end
+
+--- A track's value at time t: the first key's value before it, the last key's after it.
+function Curves.trackAt(keys: { Key }, t: number): number
+	if #keys == 0 then
+		return 0
+	end
+	if t <= keys[1].t then
+		return keys[1].v
+	end
+	for i = 2, #keys do
+		if t < keys[i].t then
+			return segment(keys[i - 1], keys[i], t)
+		end
+	end
+	return keys[#keys].v
+end
+
+--- Where a track is on: from the last zero before it first rises to the first zero after it
+--- last falls. nil when it never leaves 0.
+function Curves.trackSpan(keys: { Key }): (number?, number?)
+	local first, last
+	for i, k in keys do
+		if k.v > 0 then
+			first = first or (if i > 1 then keys[i - 1].t else k.t)
+			last = if i < #keys then keys[i + 1].t else k.t
+		end
+	end
+	return first, last
+end
+
+--- The area under a track between two times (value x seconds).
+function Curves.trackArea(keys: { Key }, from: number, to: number): number
+	local n = 200
+	local step = (to - from) / n
+	local sum = 0
+	for i = 0, n - 1 do
+		sum += Curves.trackAt(keys, from + (i + 0.5) * step) * step
+	end
+	return sum
+end
+
+--- Keypoints {{t, v}} of a track between two times, the times made 0..1 over that window and
+--- the values multiplied by scale: each key that falls inside, a hold's jump as two points, the
+--- eased segments sampled between, at most 20 points (Roblox's NumberSequence limit).
+function Curves.trackKeypoints(keys: { Key }, from: number, to: number, scale: number?): { { number } }
+	local mul = scale or 1
+	local span = math.max(1e-6, to - from)
+	local times = { from }
+	local inside = 0
+	for _, k in keys do
+		if k.t > from and k.t < to then
+			inside += 1
+		end
+	end
+	local per = math.max(1, math.floor((MAX_POINTS - 2 - inside * 2) / math.max(1, inside + 1)))
+	local function addSegment(a: number, b: number, ease: string?)
+		if ease == "hold" then
+			table.insert(times, math.max(a, b - 1e-3))
+		elseif ease ~= "linear" then
+			for i = 1, per - 1 do
+				table.insert(times, a + (b - a) * i / per)
+			end
+		end
+		table.insert(times, b)
+	end
+	local cursor, ease = from, nil
+	for i, k in keys do
+		if k.t <= from then
+			ease = k.ease
+		elseif k.t < to then
+			addSegment(cursor, k.t, if i > 1 then keys[i - 1].ease else "linear")
+			cursor = k.t
+			ease = k.ease
+		end
+	end
+	addSegment(cursor, to, ease)
+	local points = {}
+	for _, t in times do
+		local rel = (t - from) / span
+		if (#points == 0 or rel > points[#points][1] + 1e-4) and #points < MAX_POINTS then
+			table.insert(points, { rel, Curves.trackAt(keys, t) * mul })
+		end
+	end
+	if points[#points][1] < 1 then
+		points[#points] = { 1, Curves.trackAt(keys, to) * mul }
+	end
+	return points
 end
 
 return Curves
@@ -5467,6 +5622,8 @@ return Bridge
 	Sizes / times / counts are multiplied by the Size, Speed, Lifetime and Amount
 	sliders in the plugin.
 ]]
+
+local Curves = require(script.Parent.Curves)
 
 local Presets = {}
 
@@ -6264,6 +6421,72 @@ Presets.Kits = {
 
 --- A kit's layers with `picks` (a layer -> variant map) over its own; a layer with no pick
 --- uses its first variant, and a layer picked "-" is left out. `only` keeps one layer.
+-- Curve files (a game's curves/<kit>.json, docs/vfx-grammar.md "Curve files"): per kit layer and
+-- part, per property. Registered by preset id before the kits load, so kitLayers lays them over
+-- the picked parts. `pacing` (keys in seconds of effect time, 0 to 1 of the part's peak) sets when
+-- a particle part streams and how much: its delay and length from where the curve is on, its rate
+-- over that window as a RateSequence, a burst's count spread so the total stays. Any other property
+-- named by the part's own field replaces it: `keys` as a curve over the particle's life, `value`
+-- as a number, a {min, max} range or a string (a texture key in `pack`), `stops` as timed colours
+-- ({ t, color = "#RRGGBB" } over the particle's life) in `color`.
+Presets.Curves = {} :: { [string]: any }
+
+function Presets.registerCurves(file: any)
+	if type(file) == "table" and type(file.preset) == "string" and type(file.tracks) == "table" then
+		Presets.Curves[file.preset] = file
+	end
+end
+
+local SKIP_PROPS = { pacing = true, reference = true }
+
+local function paced(layer: Layer, track: any): Layer?
+	local out = table.clone(layer) :: any
+	for prop, entry in track do
+		if not SKIP_PROPS[prop] and type(entry) == "table" then
+			if entry.value ~= nil then
+				out[prop] = entry.value
+			elseif type(entry.stops) == "table" and #entry.stops > 0 then
+				local stops = {}
+				for _, stop in entry.stops do
+					table.insert(stops, { t = stop.t, color = stop.color })
+				end
+				out[prop] = stops
+			elseif type(entry.keys) == "table" and #entry.keys > 0 then
+				out[prop] = Curves.trackKeypoints(entry.keys, 0, 1)
+			end
+		end
+	end
+	local pacing = track.pacing
+	if out.type ~= "particles" or type(pacing) ~= "table" or type(pacing.keys) ~= "table" or #pacing.keys == 0 then
+		return out
+	end
+	local from, to = Curves.trackSpan(pacing.keys)
+	if not from or not to or to <= from then
+		return nil
+	end
+	local peak = out.rate or 10
+	if type(out.burst) == "number" then
+		local area = Curves.trackArea(pacing.keys, from, to)
+		peak = if area > 1e-6 then out.burst / area else out.burst
+	end
+	out.burst = nil
+	out.every = nil
+	out.rate = peak
+	out.delay = from
+	out.streamFor = to - from
+	out.rateSequence = Curves.trackKeypoints(pacing.keys, from, to, peak)
+	return out
+end
+
+local function trackOf(curves: any, layerName: string, part: Layer): any
+	local tracks = curves and curves.tracks
+	if not tracks then
+		return nil
+	end
+	local name = (part :: any).name
+	return (name and tracks[layerName .. "/" .. name]) or tracks[layerName]
+end
+
 function Presets.kitLayers(kit: Kit, picks: { [string]: string }?, only: string?): { Layer }
 	local out = {}
 	for _, name in kit.order do
@@ -6280,8 +6503,13 @@ function Presets.kitLayers(kit: Kit, picks: { [string]: string }?, only: string?
 				table.sort(keys)
 				chosen = variants[keys[1]]
 			end
+			local curves = Presets.Curves[kit.preset]
 			for _, layer in chosen.layers do
-				table.insert(out, layer)
+				local track = trackOf(curves, name, layer)
+				local made = if track then paced(layer, track) else layer
+				if made then
+					table.insert(out, made)
+				end
 			end
 		end
 	end

@@ -164,6 +164,8 @@ end
 local function resolveColor(token: any, params: Params): Color3
 	if typeof(token) == "Color3" then
 		return token
+	elseif type(token) == "string" and token:match("^#%x%x%x%x%x%x$") then
+		return Color3.fromHex(token)
 	elseif token == "p" then
 		return params.color1
 	elseif token == "s" then
@@ -183,6 +185,28 @@ end
 
 local function colorSequence(spec: any, params: Params): ColorSequence
 	local list = if type(spec) == "table" then spec else { spec or "p" }
+	-- timed stops ({ t, color } over the particle's life, a curve file's colour): kept at their times,
+	-- the first pulled to 0 and the last to 1 as Roblox needs, at most 20
+	if type(list[1]) == "table" and list[1].t ~= nil then
+		local stops: { { t: number, color: any } } = table.clone(list)
+		table.sort(stops, function(a: { t: number, color: any }, b: { t: number, color: any }): boolean
+			return a.t < b.t
+		end)
+		local points = {}
+		for i, stop in stops do
+			if #points >= 20 then
+				break
+			end
+			local t = if i == 1 then 0 elseif i == #stops then 1 else math.clamp(stop.t, 0, 1)
+			if #points == 0 or t > points[#points].Time + 1e-4 then
+				table.insert(points, ColorSequenceKeypoint.new(t, resolveColor(stop.color, params)))
+			end
+		end
+		if #points == 1 then
+			table.insert(points, ColorSequenceKeypoint.new(1, points[1].Value))
+		end
+		return ColorSequence.new(points)
+	end
 	if #list <= 1 then
 		return ColorSequence.new(resolveColor(list[1], params))
 	end

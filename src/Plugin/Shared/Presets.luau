@@ -825,7 +825,8 @@ Presets.Kits = {
 -- a particle part streams and how much: its delay and length from where the curve is on, its rate
 -- over that window as a RateSequence, a burst's count spread so the total stays. Any other property
 -- named by the part's own field replaces it: `keys` as a curve over the particle's life, `value`
--- as a number or a {min, max} range.
+-- as a number, a {min, max} range or a string (a texture key in `pack`), `stops` as timed colours
+-- ({ t, color = "#RRGGBB" } over the particle's life) in `color`.
 Presets.Curves = {} :: { [string]: any }
 
 function Presets.registerCurves(file: any)
@@ -842,6 +843,12 @@ local function paced(layer: Layer, track: any): Layer?
 		if not SKIP_PROPS[prop] and type(entry) == "table" then
 			if entry.value ~= nil then
 				out[prop] = entry.value
+			elseif type(entry.stops) == "table" and #entry.stops > 0 then
+				local stops = {}
+				for _, stop in entry.stops do
+					table.insert(stops, { t = stop.t, color = stop.color })
+				end
+				out[prop] = stops
 			elseif type(entry.keys) == "table" and #entry.keys > 0 then
 				out[prop] = Curves.trackKeypoints(entry.keys, 0, 1)
 			end
