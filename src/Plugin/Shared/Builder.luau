@@ -188,8 +188,8 @@ local function colorSequence(spec: any, params: Params): ColorSequence
 	-- timed stops ({ t, color } over the particle's life, a curve file's colour): kept at their times,
 	-- the first pulled to 0 and the last to 1 as Roblox needs, at most 20
 	if type(list[1]) == "table" and list[1].t ~= nil then
-		local stops = table.clone(list)
-		table.sort(stops, function(a, b)
+		local stops: { { t: number, color: any } } = table.clone(list)
+		table.sort(stops, function(a: { t: number, color: any }, b: { t: number, color: any }): boolean
 			return a.t < b.t
 		end)
 		local points = {}
