@@ -25,6 +25,21 @@ local Presets = require(script.Shared.Presets)
 -- ServerStorage.EasyVFX_Kits returns function(lib) -> { kits, presets }. Loaded before the
 -- panel reads the preset list; one that fails is skipped with a warning
 do
+	-- their curve files (curves/<kit>.json) first, from ServerStorage.EasyVFX_Curves, so the kits'
+	-- picked parts take them
+	local curves = game:GetService("ServerStorage"):FindFirstChild("EasyVFX_Curves")
+	if curves then
+		for _, module in curves:GetChildren() do
+			if module:IsA("ModuleScript") then
+				local ok, err = pcall(function()
+					Presets.registerCurves((require :: any)(module))
+				end)
+				if not ok then
+					warn(`EasyVFX: curves {module.Name} failed to load: {err}`)
+				end
+			end
+		end
+	end
 	local folder = game:GetService("ServerStorage"):FindFirstChild("EasyVFX_Kits")
 	if folder then
 		for _, module in folder:GetChildren() do

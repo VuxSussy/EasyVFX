@@ -464,6 +464,7 @@ LayerBuilders.particles = function(ctx, key, layer)
 		-- `every` (seconds): a loop's burst fires again every this long inside each cycle
 		-- (VFX_Interval), so one effect can hold a fast pulse and a slower, uneven rhythm
 		e:SetAttribute("VFX_Every", if type(layer.every) == "number" and layer.every > 0 then layer.every else nil)
+		e:SetAttribute("RateSequence", nil)
 	else
 		e.Rate = math.min(Builder.MAX_RATE, (layer.rate or 10) * params.amount)
 		setStreaming(e, ctx, function()
@@ -477,6 +478,13 @@ LayerBuilders.particles = function(ctx, key, layer)
 			e:SetAttribute("EmitDelay", (layer.delay or 0) * params.lifetime)
 			e:SetAttribute("EmitDuration", layer.streamFor * params.lifetime)
 		end
+		-- a paced stream (a curve file's `pacing`): the runtime follows this Rate over EmitDuration
+		e:SetAttribute(
+			"RateSequence",
+			if layer.rateSequence and not ctx.alwaysOn
+				then numberSequence(layer.rateSequence, params.amount, 0, Builder.MAX_RATE)
+				else nil
+		)
 	end
 end
 

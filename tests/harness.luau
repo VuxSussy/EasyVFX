@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local serde = require("@lune/serde")
 local roblox = require("@lune/roblox")
 
 local Harness = {}
@@ -368,6 +369,18 @@ function Harness.loadKits(Presets: any)
 		return
 	end
 	local sep = if process.os == "windows" then ";" else ":"
+	for dir in string.gmatch(dirs, "[^" .. sep .. "]+") do
+		local curves = dir .. "/curves"
+		if fs.isDir(curves) then
+			local files = fs.readDir(curves)
+			table.sort(files)
+			for _, name in files do
+				if string.match(name, "%.json$") then
+					Presets.registerCurves(serde.decode("json", fs.readFile(curves .. "/" .. name)))
+				end
+			end
+		end
+	end
 	for dir in string.gmatch(dirs, "[^" .. sep .. "]+") do
 		local folder = dir .. "/kits"
 		local names = fs.readDir(folder)

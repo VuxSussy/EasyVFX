@@ -21,6 +21,8 @@
 	sliders in the plugin.
 ]]
 
+local Curves = require(script.Parent.Curves)
+
 local Presets = {}
 
 Presets.Textures = {
@@ -817,6 +819,65 @@ Presets.Kits = {
 
 --- A kit's layers with `picks` (a layer -> variant map) over its own; a layer with no pick
 --- uses its first variant, and a layer picked "-" is left out. `only` keeps one layer.
+-- Curve files (a game's curves/<kit>.json, docs/vfx-grammar.md "Curve files"): per kit layer and
+-- part, per property. Registered by preset id before the kits load, so kitLayers lays them over
+-- the picked parts. `pacing` (keys in seconds of effect time, 0 to 1 of the part's peak) sets when
+-- a particle part streams and how much: its delay and length from where the curve is on, its rate
+-- over that window as a RateSequence, a burst's count spread so the total stays. Any other property
+-- named by the part's own field replaces it: `keys` as a curve over the particle's life, `value`
+-- as a number or a {min, max} range.
+Presets.Curves = {} :: { [string]: any }
+
+function Presets.registerCurves(file: any)
+	if type(file) == "table" and type(file.preset) == "string" and type(file.tracks) == "table" then
+		Presets.Curves[file.preset] = file
+	end
+end
+
+local SKIP_PROPS = { pacing = true, reference = true }
+
+local function paced(layer: Layer, track: any): Layer?
+	local out = table.clone(layer) :: any
+	for prop, entry in track do
+		if not SKIP_PROPS[prop] and type(entry) == "table" then
+			if entry.value ~= nil then
+				out[prop] = entry.value
+			elseif type(entry.keys) == "table" and #entry.keys > 0 then
+				out[prop] = Curves.trackKeypoints(entry.keys, 0, 1)
+			end
+		end
+	end
+	local pacing = track.pacing
+	if out.type ~= "particles" or type(pacing) ~= "table" or type(pacing.keys) ~= "table" or #pacing.keys == 0 then
+		return out
+	end
+	local from, to = Curves.trackSpan(pacing.keys)
+	if not from or not to or to <= from then
+		return nil
+	end
+	local peak = out.rate or 10
+	if type(out.burst) == "number" then
+		local area = Curves.trackArea(pacing.keys, from, to)
+		peak = if area > 1e-6 then out.burst / area else out.burst
+	end
+	out.burst = nil
+	out.every = nil
+	out.rate = peak
+	out.delay = from
+	out.streamFor = to - from
+	out.rateSequence = Curves.trackKeypoints(pacing.keys, from, to, peak)
+	return out
+end
+
+local function trackOf(curves: any, layerName: string, part: Layer): any
+	local tracks = curves and curves.tracks
+	if not tracks then
+		return nil
+	end
+	local name = (part :: any).name
+	return (name and tracks[layerName .. "/" .. name]) or tracks[layerName]
+end
+
 function Presets.kitLayers(kit: Kit, picks: { [string]: string }?, only: string?): { Layer }
 	local out = {}
 	for _, name in kit.order do
@@ -833,8 +894,13 @@ function Presets.kitLayers(kit: Kit, picks: { [string]: string }?, only: string?
 				table.sort(keys)
 				chosen = variants[keys[1]]
 			end
+			local curves = Presets.Curves[kit.preset]
 			for _, layer in chosen.layers do
-				table.insert(out, layer)
+				local track = trackOf(curves, name, layer)
+				local made = if track then paced(layer, track) else layer
+				if made then
+					table.insert(out, made)
+				end
 			end
 		end
 	end

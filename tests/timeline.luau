@@ -315,7 +315,12 @@ local function capture(root: Instance, emitters: { any })
 					d:SetAttribute("EvfxKey", key)
 				end
 				local where, volume = worldOf(d)
-				table.insert(frame.streams, { emitter = key, cframe = cf(where), volume = v3(volume) })
+				local stream: { [string]: any } = { emitter = key, cframe = cf(where), volume = v3(volume) }
+				-- a paced stream (RateSequence) changes its Rate as it plays: each frame keeps its own
+				if typeof(d:GetAttribute("RateSequence")) == "NumberSequence" then
+					stream.rate = d.Rate
+				end
+				table.insert(frame.streams, stream)
 			end
 		elseif d:IsA("Light") then
 			if d.Enabled and d.Brightness > 0 then

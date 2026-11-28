@@ -318,6 +318,34 @@ def _bursts_until(timeline, t):
     return out
 
 
+def _paced_stream(e, key, frames, t, dt, life_max):
+    """A stream whose rate the timeline records per frame (a RateSequence): its particles are
+    counted by the rate's running total, each born where that total crosses a whole number."""
+    out = []
+    total = 0.0
+    for frame in frames:
+        ft = frame["t"]
+        if ft > t:
+            break
+        for stream in frame["streams"]:
+            if stream["emitter"] != key:
+                continue
+            rate = stream.get("rate", e["rate"])
+            before, total = total, total + rate * dt
+            if total <= before:
+                continue
+            for n in range(math.floor(before) + 1, math.floor(total) + 1):
+                born = ft - dt + (n - before) / (total - before) * dt
+                age = t - born
+                if age < 0 or age > life_max + dt:
+                    continue
+                ident = (e.get("name"), e.get("texture"), tuple(round(x, 2) for x in stream["cframe"][:3]))
+                p = _particle(e, stream["cframe"], stream["volume"], age, _rng("s", ident, n))
+                if p:
+                    out.append(p)
+    return out
+
+
 def particles_at(timeline, t):
     """Every particle alive `t` seconds into the play, from bursts and streams."""
     out = []
@@ -343,6 +371,9 @@ def particles_at(timeline, t):
         if rate <= 0:
             continue
         life_max = e["lifetime"][1]
+        if any("rate" in s for f in frames for s in f["streams"] if s["emitter"] == key):
+            out.extend(_paced_stream(e, key, frames, t, dt, life_max))
+            continue
         for frame in frames:
             ft = frame["t"]
             if ft > t or t - ft > life_max + dt:

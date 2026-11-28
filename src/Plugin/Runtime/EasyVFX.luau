@@ -2103,6 +2103,7 @@ local function stream(e: ParticleEmitter, delay: number, duration: number, quali
 		if n > 0 then
 			owed -= n
 			e:Emit(n)
+			e:SetAttribute("VFX_Emitted", num(e, "VFX_Emitted", 0) + n)
 		end
 	end, function()
 		if pulseTokens[e] == token and alive(e) then
@@ -2321,6 +2322,7 @@ function EasyVFX.PlayLocal(target: Instance | string, at: CFrame?): number
 			d.Rotation = NumberRange.new(angle)
 		end
 		d:Emit(n)
+		d:SetAttribute("VFX_Emitted", num(d, "VFX_Emitted", 0) + n)
 	end
 	local length = playSequences(root, ctx)
 	for _, d in root:GetDescendants() do
