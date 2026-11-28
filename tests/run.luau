@@ -1258,6 +1258,10 @@ do
 				lifetime = { value = { 0.2, 0.3 } },
 			},
 			["Smoke/Gone"] = { pacing = { keys = { { t = 0, v = 0 }, { t = 1, v = 0 } } } },
+			["Smoke/Tinted"] = {
+				color = { stops = { { t = 0.2, color = "#FFE1A0" }, { t = 0.6, color = "#FF8000" }, { t = 0.9, color = "#B9211C" } } },
+				pack = { value = "shape_soft_glow" },
+			},
 		},
 	})
 	local kit = {
@@ -1272,14 +1276,17 @@ do
 						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Plume", burst = 30, delay = 0.1, lifetime = { 1, 1 } }),
 						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Gone", burst = 5 }),
 						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Kept", burst = 7, delay = 0.2 }),
+						Presets.Library.v4("cc0_fb_wispy_smoke_01", "Smoke", roblox.Vector3.zero, { name = "Tinted", burst = 3, color = { "p", "s" } }),
 					},
 				},
 			},
 		},
 	}
 	local layers = Presets.kitLayers(kit)
-	check(#layers == 2, "a part whose pacing never leaves 0 is left out (" .. #layers .. " parts)")
-	local plume, kept = layers[1], layers[2]
+	check(#layers == 3, "a part whose pacing never leaves 0 is left out (" .. #layers .. " parts)")
+	local plume, kept, tinted = layers[1], layers[2], layers[3]
+	check(tinted.pack == "shape_soft_glow", "a string value replaces the part's field (pack " .. tostring(tinted.pack) .. ")")
+	check(type(tinted.color[1]) == "table" and tinted.color[1].t == 0.2 and tinted.color[3].color == "#B9211C", "colour stops become the part's colour, timed")
 	check(plume.burst == nil and plume.delay == 0.5 and plume.streamFor == 1.5, "pacing sets a part's start and length")
 	check(math.abs(plume.rate - 30) < 0.5, "a burst's count is spread so the total stays (peak " .. tostring(plume.rate) .. ")")
 	check(plume.lifetime[1] == 0.2 and #plume.transparency >= 3, "other properties replace the part's own")
@@ -1313,7 +1320,21 @@ do
 			return assets
 		end)()
 	)
-	local paced, still
+	local paced, still, tint
+	for _, d in root:GetDescendants() do
+		if d:IsA("ParticleEmitter") and d.Name == "Tinted" then
+			tint = d
+		end
+	end
+	if tint then
+		local kps = tint.Color.Keypoints
+		local mid = kps[2]
+		check(#kps == 3 and kps[1].Time == 0 and kps[3].Time == 1 and math.abs(mid.Time - 0.6) < 1e-3, "a timed colour keeps its stops' times (first at 0, last at 1)")
+		check(kps[1].Value:ToHex():upper() == "FFE1A0" and mid.Value:ToHex():upper() == "FF8000", "#RRGGBB stops resolve to their colours")
+		check(tint.Texture ~= "rbxassetid://1" and tostring(tint.Texture):find("rbxassetid://") ~= nil, "the curve file's pack texture is the part's texture (" .. tostring(tint.Texture) .. ")")
+	else
+		check(false, "the tinted part was built")
+	end
 	for _, d in root:GetDescendants() do
 		if d:IsA("ParticleEmitter") then
 			if typeof(d:GetAttribute("RateSequence")) == "NumberSequence" then

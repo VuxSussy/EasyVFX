@@ -130,7 +130,11 @@ tools `curves/` in each `EVFX_KITS` directory):
 - `pacing` is in seconds of effect time and 0 to 1 of the part's peak (a stream's `rate`, a burst's count spread
   over the window). The part streams from where the curve leaves 0 to where it returns: `delay` and `streamFor`
   come from the curve, its rate over the window is a `RateSequence`. A curve that never leaves 0 leaves the part out.
-- Other properties are over the particle's life (0 to 1) or a number, and replace the kit's.
+- Other properties are over the particle's life (0 to 1) or a number, and replace the kit's. A string `value`
+  (a texture key in `pack`) is copied as it is. `color` may hold `stops`: `[{ "t": 0, "color": "#FFE1A0" },
+  { "t": 1, "color": "#B9211C" }]` over the particle's life, built into a ColorSequence at those times (the first
+  pulled to 0 and the last to 1, at most 20). A colour anywhere may be `"#RRGGBB"`; the tokens `p`, `s`, `w`
+  and the rest keep their meaning.
 
 ## One clock per effect
 
