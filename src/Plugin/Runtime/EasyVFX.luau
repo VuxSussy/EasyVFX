@@ -126,7 +126,9 @@ local active: { Anim } = {}
 -- "Curves and exits"). playScale is the time scale of the play being set up; addAnim takes it.
 local playScale = 1
 -- Emitters of plays still running, so a hit-stop can freeze their particles too.
-local liveEmitters: { [ParticleEmitter]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- strong tables, swept of removed instances: a weak table drops an Instance no script holds
+-- even while it is still in the game, so a hit-stop missed emitters that were still drawing
+local liveEmitters: { [ParticleEmitter]: boolean } = {}
 local driverRunning = false
 -- Hit-stop: while os.clock() < frozenUntil every running effect holds its frame.
 local frozenUntil = 0
@@ -1787,7 +1789,7 @@ end
 -- Hit-stop: every running effect holds its frame for a few hundredths of a second
 -- on a heavy hit (50-100 ms reads as weight; longer reads as lag), and animation
 -- tracks registered with EasyVFX.TrackHitStop slow down with them.
-local hitStopTracks: { [AnimationTrack]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local hitStopTracks: { [AnimationTrack]: boolean } = {}
 
 function EasyVFX.TrackHitStop(track: AnimationTrack)
 	hitStopTracks[track] = true
@@ -2033,7 +2035,25 @@ end
 -- Playing an effect
 ------------------------------------------------------------------------------------
 
-local pulseTokens: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
+local pulseTokens: { [Instance]: number } = {}
+
+local function sweepRemoved()
+	for e in liveEmitters do
+		if not alive(e) then
+			liveEmitters[e] = nil
+		end
+	end
+	for inst in pulseTokens do
+		if not alive(inst) then
+			pulseTokens[inst] = nil
+		end
+	end
+	for track in hitStopTracks do
+		if not track.IsPlaying then
+			hitStopTracks[track] = nil
+		end
+	end
+end
 
 local function setOn(inst: Instance, on: boolean)
 	if inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Light") or inst:IsA("Highlight") then
@@ -2284,6 +2304,7 @@ function EasyVFX.PlayLocal(target: Instance | string, at: CFrame?): number
 	end
 	-- a VFX_Seed attribute plays the same random every time (the studio's previews use it, so a
 	-- layer alone and inside its effect turn the same way); without it, each play differs
+	sweepRemoved()
 	local seed = root:GetAttribute("VFX_Seed")
 	local ctx: Ctx = {
 		root = root,
