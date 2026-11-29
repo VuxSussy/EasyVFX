@@ -416,7 +416,15 @@ end
 
 -- `roll` and `roll2` are random numbers drawn once per play that every shape shares, so shapes
 -- can turn together
-type Ctx = { root: Instance, origin: CFrame, quality: number, rng: Random, roll: number, roll2: number, ignore: { Instance } }
+type Ctx = {
+	root: Instance,
+	origin: CFrame,
+	quality: number,
+	rng: Random,
+	roll: number,
+	roll2: number,
+	ignore: { Instance },
+}
 
 local Shapes: { [string]: (cfg: Instance, ctx: Ctx) -> number } = {}
 
@@ -482,11 +490,17 @@ Shapes.Ring = function(cfg, ctx)
 			end
 		end
 		step(0)
-		addAnim(delay + stagger * i, duration, function()
-			carrier.Parent = liveFolder()
-		end, step, function()
-			carrier:Destroy()
-		end)
+		addAnim(
+			delay + stagger * i,
+			duration,
+			function()
+				carrier.Parent = liveFolder()
+			end,
+			step,
+			function()
+				carrier:Destroy()
+			end
+		)
 	end
 	return delay + stagger * (count - 1) + duration
 end
@@ -600,24 +614,35 @@ Shapes.Slash = function(cfg, ctx)
 					if layer.key == "inner" then
 						b.Transparency = NumberSequence.new(t0, t1)
 						local deep = style.color1:Lerp(Color3.new(0, 0, 0), 0.3)
-						b.Color = ColorSequence.new(deep:Lerp(style.color0, g0 * 0.35), deep:Lerp(style.color0, g1 * 0.35))
+						b.Color =
+							ColorSequence.new(deep:Lerp(style.color0, g0 * 0.35), deep:Lerp(style.color0, g1 * 0.35))
 					elseif layer.key == "edge" then
 						b.Transparency = NumberSequence.new(t0, t1)
-						b.Color = ColorSequence.new(style.coreColor:Lerp(style.color0, (1 - g0) * 0.6), style.coreColor:Lerp(style.color0, (1 - g1) * 0.6))
+						b.Color = ColorSequence.new(
+							style.coreColor:Lerp(style.color0, (1 - g0) * 0.6),
+							style.coreColor:Lerp(style.color0, (1 - g1) * 0.6)
+						)
 					else
 						b.Transparency = NumberSequence.new(t0, t1)
 						-- one gradient across the whole blade: second color at the tail, main at the head
-						b.Color = ColorSequence.new(style.color1:Lerp(style.color0, g0), style.color1:Lerp(style.color0, g1))
+						b.Color =
+							ColorSequence.new(style.color1:Lerp(style.color0, g0), style.color1:Lerp(style.color0, g1))
 					end
 				end
 			end
 		end
 		step(0)
-		addAnim(delay + stagger * i, duration, function()
-			carrier.Parent = liveFolder()
-		end, step, function()
-			carrier:Destroy()
-		end)
+		addAnim(
+			delay + stagger * i,
+			duration,
+			function()
+				carrier.Parent = liveFolder()
+			end,
+			step,
+			function()
+				carrier:Destroy()
+			end
+		)
 	end
 	return delay + stagger * (count - 1) + duration
 end
@@ -678,20 +703,26 @@ Shapes.Lines = function(cfg, ctx)
 			end
 		end
 		step(0)
-		addAnim(myDelay, myDuration, function()
-			for _, b in { b1, b2, c1, c2 } :: { any } do
-				b.Enabled = true
-			end
-		end, step, function()
-			remaining -= 1
-			if remaining <= 0 then
-				carrier:Destroy() -- last line done: remove everything at once
-			else
-				for _, inst in { b1, b2, c1, c2, a0, a1, a2 } :: { any } do
-					inst:Destroy()
+		addAnim(
+			myDelay,
+			myDuration,
+			function()
+				for _, b in { b1, b2, c1, c2 } :: { any } do
+					b.Enabled = true
+				end
+			end,
+			step,
+			function()
+				remaining -= 1
+				if remaining <= 0 then
+					carrier:Destroy() -- last line done: remove everything at once
+				else
+					for _, inst in { b1, b2, c1, c2, a0, a1, a2 } :: { any } do
+						inst:Destroy()
+					end
 				end
 			end
-		end)
+		)
 		longest = math.max(longest, myDelay + myDuration)
 	end
 	carrier.Parent = liveFolder()
@@ -715,7 +746,13 @@ end
 -- With a Texture, a chain shows one beam from its first to its last attachment, so
 -- the texture (a brush stroke, an electric arc) spans the whole stroke once instead
 -- of repeating on every segment. The segment beams stay as the untextured fallback.
-local function texturedSpan(carrier: BasePart, atts: { Attachment }, beams: { Beam }, cores: { Beam }?, style: Style): Beam?
+local function texturedSpan(
+	carrier: BasePart,
+	atts: { Attachment },
+	beams: { Beam },
+	cores: { Beam }?,
+	style: Style
+): Beam?
 	if style.texture == "" then
 		return nil
 	end
@@ -821,11 +858,17 @@ Shapes.Whirl = function(cfg, ctx)
 		end
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -872,7 +915,8 @@ Shapes.Streak = function(cfg, ctx)
 			local w1 = width * math.sin(math.pi * math.min(1, g1 * 1.15)) ^ 0.6
 			local b = beams[k]
 			b.Width0, b.Width1 = w0, w1
-			b.Transparency = NumberSequence.new(lerp(style.fade0, 1, (1 - g0) * 0.7), lerp(style.fade0, 1, (1 - g1) * 0.7))
+			b.Transparency =
+				NumberSequence.new(lerp(style.fade0, 1, (1 - g0) * 0.7), lerp(style.fade0, 1, (1 - g1) * 0.7))
 			b.Color = ColorSequence.new(style.color1:Lerp(style.color0, g0), style.color1:Lerp(style.color0, g1))
 			local cb = cores and cores[k]
 			if cb then
@@ -900,16 +944,23 @@ Shapes.Streak = function(cfg, ctx)
 		end
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + duration
 end
 
 -- Jet: one textured beam shooting up out of Offset, turned by Tilt, the texture a whole
--- jet stretched over it (TextureMode Stretch), base at Attachment0. It flashes in (Brightness
+-- jet stretched over it (TextureMode Stretch), base at the carrier and tip at the far end; Roblox draws a
+-- beam texture's top at Attachment0, so Attachment0 is the tip. It flashes in (Brightness
 -- times Flash, falling back over FlashFor of its life), then narrows from Width0 to Width1
 -- as it stretches from Length0 to Length1, and fades from FadeStart (the fire pit's jets).
 Shapes.Jet = function(cfg, ctx)
@@ -935,7 +986,7 @@ Shapes.Jet = function(cfg, ctx)
 	local a0, a1 = newAttachment(carrier), newAttachment(carrier)
 	local b = Instance.new("Beam")
 	b.Archivable = false
-	b.Attachment0, b.Attachment1 = a0, a1
+	b.Attachment0, b.Attachment1 = a1, a0
 	b.FaceCamera = true
 	b.Segments = 12
 	b.LightEmission = style.glow
@@ -956,11 +1007,17 @@ Shapes.Jet = function(cfg, ctx)
 		b.Transparency = NumberSequence.new(fade)
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -997,7 +1054,10 @@ Shapes.Crackle = function(cfg, ctx)
 		if span then
 			span.Segments = 1
 		end
-		table.insert(arcs, { atts = atts, beams = beams, cores = cores, span = span, pts = {}, timer = math.huge, on = true })
+		table.insert(
+			arcs,
+			{ atts = atts, beams = beams, cores = cores, span = span, pts = {}, timer = math.huge, on = true }
+		)
 	end
 	local start = -math.pi / 2 - arc / 2
 	local function reshape(a)
@@ -1008,7 +1068,9 @@ Shapes.Crackle = function(cfg, ctx)
 		local side = Vector3.new(math.cos(th), 0, math.sin(th))
 		for k = 0, SEG do
 			local f = k / SEG - 0.5
-			local off = (side * ctx.rng:NextNumber(-1, 1) + Vector3.yAxis * ctx.rng:NextNumber(-1, 1)) * jitter * math.sin(math.pi * (f + 0.5))
+			local off = (side * ctx.rng:NextNumber(-1, 1) + Vector3.yAxis * ctx.rng:NextNumber(-1, 1))
+				* jitter
+				* math.sin(math.pi * (f + 0.5))
 			a.pts[k + 1] = center + tangent * f * length + off
 		end
 		a.on = ctx.rng:NextNumber() > 0.2
@@ -1049,11 +1111,17 @@ Shapes.Crackle = function(cfg, ctx)
 		end
 	end
 	step(0, math.huge)
-	addAnim(delay, duration, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -1135,11 +1203,17 @@ Shapes.Bolt = function(cfg, ctx)
 			end
 		end
 		step(0, math.huge)
-		addAnim(delay + stagger * i, duration, function()
-			carrier.Parent = liveFolder()
-		end, step, function()
-			carrier:Destroy()
-		end)
+		addAnim(
+			delay + stagger * i,
+			duration,
+			function()
+				carrier.Parent = liveFolder()
+			end,
+			step,
+			function()
+				carrier:Destroy()
+			end
+		)
 	end
 	return delay + stagger * (count - 1) + duration
 end
@@ -1177,11 +1251,17 @@ Shapes.Orb = function(cfg, ctx)
 		part.Color = style.color0:Lerp(style.color1, e)
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		part.Parent = liveFolder()
-	end, step, function()
-		part:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			part.Parent = liveFolder()
+		end,
+		step,
+		function()
+			part:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -1207,7 +1287,8 @@ Shapes.Debris = function(cfg, ctx)
 			rock.Material = material
 			rock.Color = color
 			local pos = rock.CFrame.Position
-			local vel = out * force * ctx.rng:NextNumber(0.3, 0.7) + Vector3.new(0, force * ctx.rng:NextNumber(0.6, 1.1), 0)
+			local vel = out * force * ctx.rng:NextNumber(0.3, 0.7)
+				+ Vector3.new(0, force * ctx.rng:NextNumber(0.6, 1.1), 0)
 			local rot = rock.CFrame.Rotation
 			local spinAxis = randomDir(ctx.rng, "Sphere", 0)
 			local spinSpeed = ctx.rng:NextNumber(4, 12)
@@ -1324,7 +1405,10 @@ Shapes.Spiral = function(cfg, ctx)
 				cores[k] = newBeam(carrier, atts[k], atts[k + 1], style, true)
 			end
 		end
-		table.insert(strandsData, { atts = atts, beams = beams, cores = cores, phase = (s - 1) / strands * 2 * math.pi })
+		table.insert(
+			strandsData,
+			{ atts = atts, beams = beams, cores = cores, phase = (s - 1) / strands * 2 * math.pi }
+		)
 	end
 
 	local function step(alpha: number)
@@ -1356,11 +1440,18 @@ Shapes.Spiral = function(cfg, ctx)
 				local v0 = window(f0, tail, head, 0.12)
 				local v1 = window(f1, tail, head, 0.12)
 				-- Taper towards the strand's tail and head, and to a point at the top.
-				local w0 = width * math.sin(math.pi * math.clamp((f0 - tail) / trail, 0, 1)) * v0 * math.min(1, (1 - f0) / 0.15)
-				local w1 = width * math.sin(math.pi * math.clamp((f1 - tail) / trail, 0, 1)) * v1 * math.min(1, (1 - f1) / 0.15)
+				local w0 = width
+					* math.sin(math.pi * math.clamp((f0 - tail) / trail, 0, 1))
+					* v0
+					* math.min(1, (1 - f0) / 0.15)
+				local w1 = width
+					* math.sin(math.pi * math.clamp((f1 - tail) / trail, 0, 1))
+					* v1
+					* math.min(1, (1 - f1) / 0.15)
 				local t0, t1 = lerp(1, tr, v0), lerp(1, tr, v1)
 				local b = sd.beams[k]
-				b.CurveSize0, b.CurveSize1 = c * lerp(r0, r1, f0) / lerp(r0, r1, 0.5), c * lerp(r0, r1, f1) / lerp(r0, r1, 0.5)
+				b.CurveSize0, b.CurveSize1 =
+					c * lerp(r0, r1, f0) / lerp(r0, r1, 0.5), c * lerp(r0, r1, f1) / lerp(r0, r1, 0.5)
 				b.Width0, b.Width1 = w0, w1
 				b.Transparency = NumberSequence.new(t0, t1)
 				b.Color = color
@@ -1374,11 +1465,17 @@ Shapes.Spiral = function(cfg, ctx)
 		end
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -1515,11 +1612,17 @@ Shapes.Band = function(cfg, ctx)
 		end
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -1593,11 +1696,17 @@ Shapes.Projectile = function(cfg, ctx)
 			halo.Transparency = if arrived or not haloOn then 1 else lerp(style.fade0, 1, 0.35)
 		end
 		step(0)
-		addAnim(delay, total, function()
-			carrier.Parent = liveFolder()
-		end, step, function()
-			carrier:Destroy()
-		end)
+		addAnim(
+			delay,
+			total,
+			function()
+				carrier.Parent = liveFolder()
+			end,
+			step,
+			function()
+				carrier:Destroy()
+			end
+		)
 		return delay + total
 	end
 	local atts: { Attachment } = {}
@@ -1649,19 +1758,36 @@ Shapes.Projectile = function(cfg, ctx)
 		end
 	end
 	step(0)
-	addAnim(delay, total, function()
-		carrier.Parent = liveFolder()
-	end, step, function()
-		carrier:Destroy()
-	end)
+	addAnim(
+		delay,
+		total,
+		function()
+			carrier.Parent = liveFolder()
+		end,
+		step,
+		function()
+			carrier:Destroy()
+		end
+	)
 	return delay + total
 end
 
 -- Camera shake. Every running shake adds smooth noise to the camera right after
 -- the camera scripts move it, and fades with distance from the effect.
-type Shake = { t: number, delay: number, duration: number, magnitude: number, roughness: number,
-	fadeIn: number, fadeOut: number, position: Vector3, range: number, seed: number, rotation: number,
-	kick: boolean }
+type Shake = {
+	t: number,
+	delay: number,
+	duration: number,
+	magnitude: number,
+	roughness: number,
+	fadeIn: number,
+	fadeOut: number,
+	position: Vector3,
+	range: number,
+	seed: number,
+	rotation: number,
+	kick: boolean,
+}
 local shakes: { Shake } = {}
 -- FOV punches: { t, delay, duration, amount } (degrees; negative zooms in)
 local punches: { { t: number, delay: number, duration: number, amount: number } } = {}
@@ -1694,11 +1820,8 @@ local function shakeOffset(dt: number): CFrame
 				local fall = math.clamp(1 - dist / s.range, 0, 1)
 				local amount = s.magnitude * env * fall * fall
 				local x = life * s.roughness
-				local n = Vector3.new(
-					math.noise(x, s.seed, 0.5),
-					math.noise(s.seed, x, 1.5),
-					math.noise(2.5, s.seed, x)
-				)
+				local n =
+					Vector3.new(math.noise(x, s.seed, 0.5), math.noise(s.seed, x, 1.5), math.noise(2.5, s.seed, x))
 				pos += n * amount * 0.15
 				rot += n * amount * s.rotation
 			end
@@ -1780,7 +1903,10 @@ Shapes.Punch = function(cfg, ctx)
 	local delay = num(cfg, "Delay", 0)
 	local duration = num(cfg, "Duration", 0.25)
 	if RunService:IsRunning() and RunService:IsClient() then
-		table.insert(punches, { t = 0, delay = delay, duration = duration, amount = math.clamp(num(cfg, "Amount", -6), -30, 30) })
+		table.insert(
+			punches,
+			{ t = 0, delay = delay, duration = duration, amount = math.clamp(num(cfg, "Amount", -6), -30, 30) }
+		)
 		ensureShakeLoop()
 	end
 	return delay + duration
@@ -1982,7 +2108,9 @@ local function playSequences(inst: Instance, ctx: Ctx): number
 		local baseName, tokenName = "VFXBase_" .. prop, "VFXSeq_" .. prop
 		local original: any = inst:GetAttribute(baseName)
 		if original == nil then
-			original = if isScale then (if inst:IsA("BasePart") then inst.Size elseif inst:IsA("Model") then inst:GetScale() else nil) else current
+			original = if isScale
+				then (if inst:IsA("BasePart") then inst.Size elseif inst:IsA("Model") then inst:GetScale() else nil)
+				else current
 			if original == nil then
 				continue
 			end
@@ -2056,7 +2184,13 @@ local function sweepRemoved()
 end
 
 local function setOn(inst: Instance, on: boolean)
-	if inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") or inst:IsA("Light") or inst:IsA("Highlight") then
+	if
+		inst:IsA("ParticleEmitter")
+		or inst:IsA("Beam")
+		or inst:IsA("Trail")
+		or inst:IsA("Light")
+		or inst:IsA("Highlight")
+	then
 		(inst :: any).Enabled = on
 	elseif inst:IsA("BasePart") then
 		inst.Transparency = if on then num(inst, "BaseTransparency", 0) else 1
@@ -2161,11 +2295,17 @@ local function playMesh(template: BasePart, ctx: Ctx): number
 		copy.Transparency = if alpha < 0.35 then fade0 else lerp(fade0, 1, ((alpha - 0.35) / 0.65) ^ 2)
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		copy.Parent = liveFolder()
-	end, step, function()
-		copy:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			copy.Parent = liveFolder()
+		end,
+		step,
+		function()
+			copy:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -2226,11 +2366,17 @@ local function playShell(template: BasePart, ctx: Ctx): number
 		end
 	end
 	step(0)
-	addAnim(delay, duration, function()
-		copy.Parent = liveFolder()
-	end, step, function()
-		copy:Destroy()
-	end)
+	addAnim(
+		delay,
+		duration,
+		function()
+			copy.Parent = liveFolder()
+		end,
+		step,
+		function()
+			copy:Destroy()
+		end
+	)
 	return delay + duration
 end
 
@@ -2648,7 +2794,11 @@ end
 
 function EasyVFX.SetEnabled(root: Instance, on: boolean)
 	for _, d in root:GetDescendants() do
-		if d:GetAttribute("EmitCount") == nil and d:GetAttribute("EmitDuration") == nil and d:GetAttribute("VFX_Layer") ~= nil then
+		if
+			d:GetAttribute("EmitCount") == nil
+			and d:GetAttribute("EmitDuration") == nil
+			and d:GetAttribute("VFX_Layer") ~= nil
+		then
 			setOn(d, on)
 		end
 	end
@@ -2657,7 +2807,12 @@ end
 -- True when the effect has pieces that only show when played (bursts, shapes...).
 function EasyVFX.HasBursts(root: Instance): boolean
 	for _, d in root:GetDescendants() do
-		if d:GetAttribute("EmitCount") ~= nil or d:GetAttribute("EmitDuration") ~= nil or d:GetAttribute("VFX_Mesh") or d:GetAttribute("VFX_Shell") then
+		if
+			d:GetAttribute("EmitCount") ~= nil
+			or d:GetAttribute("EmitDuration") ~= nil
+			or d:GetAttribute("VFX_Mesh")
+			or d:GetAttribute("VFX_Shell")
+		then
 			return true
 		end
 		if d:IsA("Configuration") and d:GetAttribute("Kind") ~= nil then

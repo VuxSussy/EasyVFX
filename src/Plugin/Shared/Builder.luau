@@ -75,9 +75,26 @@ local ATTRS: { [string]: string } = {
 Builder.Attributes = ATTRS
 
 local SIZE_KEYS = {
-	"Radius0", "Radius1", "Width0", "Width1", "Radius", "Width", "Distance0", "Distance1",
-	"Length", "Jitter", "Size0", "Size1", "SizeMin", "SizeMax", "Force",
-	"Height", "ArcHeight", "HeadSize", "Length0", "Length1",
+	"Radius0",
+	"Radius1",
+	"Width0",
+	"Width1",
+	"Radius",
+	"Width",
+	"Distance0",
+	"Distance1",
+	"Length",
+	"Jitter",
+	"Size0",
+	"Size1",
+	"SizeMin",
+	"SizeMax",
+	"Force",
+	"Height",
+	"ArcHeight",
+	"HeadSize",
+	"Length0",
+	"Length1",
 }
 local VECTOR_SIZE_KEYS = { "Step", "Offset", "From", "To" }
 local TIME_KEYS = { "Delay", "Duration", "Stagger", "FadeIn", "FadeOut" }
@@ -154,7 +171,10 @@ function Builder.writeParams(root: Instance, params: Params)
 	for key, attr in ATTRS do
 		root:SetAttribute(attr, p[key])
 	end
-	root:SetAttribute("VFX_PlayersOnly", if root:GetAttribute("VFX_PlayersOnly") == nil then true else root:GetAttribute("VFX_PlayersOnly"))
+	root:SetAttribute(
+		"VFX_PlayersOnly",
+		if root:GetAttribute("VFX_PlayersOnly") == nil then true else root:GetAttribute("VFX_PlayersOnly")
+	)
 end
 
 ------------------------------------------------------------------------------------
@@ -294,7 +314,13 @@ function Builder.layerKey(key: string): string
 	return string.format("#%08x:%d", h, #key)
 end
 
-local function getOrCreate(existing: Existing, wanted: { [string]: boolean }, key: string, className: string, parent: Instance): Instance
+local function getOrCreate(
+	existing: Existing,
+	wanted: { [string]: boolean },
+	key: string,
+	className: string,
+	parent: Instance
+): Instance
 	key = Builder.layerKey(key)
 	wanted[key] = true
 	local found: Instance? = existing[key]
@@ -468,8 +494,10 @@ LayerBuilders.particles = function(ctx, key, layer)
 	e.Orientation = enumItem(Enum.ParticleOrientation, layer.orientation, Enum.ParticleOrientation.FacingCamera) :: any
 	e.EmissionDirection = enumItem(Enum.NormalId, layer.direction, Enum.NormalId.Top) :: any
 	e.Shape = enumItem(Enum.ParticleEmitterShape, layer.shape, Enum.ParticleEmitterShape.Box) :: any
-	e.ShapeStyle = enumItem(Enum.ParticleEmitterShapeStyle, layer.shapeStyle, Enum.ParticleEmitterShapeStyle.Volume) :: any
-	e.ShapeInOut = enumItem(Enum.ParticleEmitterShapeInOut, layer.shapeInOut, Enum.ParticleEmitterShapeInOut.Outward) :: any
+	e.ShapeStyle =
+		enumItem(Enum.ParticleEmitterShapeStyle, layer.shapeStyle, Enum.ParticleEmitterShapeStyle.Volume) :: any
+	e.ShapeInOut =
+		enumItem(Enum.ParticleEmitterShapeInOut, layer.shapeInOut, Enum.ParticleEmitterShapeInOut.Outward) :: any
 	e.LightEmission = math.clamp((layer.lightEmission or 1) * params.glow, 0, 1)
 	e.LightInfluence = layer.lightInfluence or 0
 	e.Brightness = (layer.brightness or 1) * params.glow
@@ -580,7 +608,9 @@ local function ribbonTexture(ctx: any, layer: { [string]: any }, inst: any)
 		texture = packed
 	end
 	inst.Texture = texture
-	inst.TextureMode = if packed then enumItem(Enum.TextureMode, layer.textureMode, Enum.TextureMode.Stretch) :: any else Enum.TextureMode.Stretch
+	inst.TextureMode = if packed
+		then enumItem(Enum.TextureMode, layer.textureMode, Enum.TextureMode.Stretch) :: any
+		else Enum.TextureMode.Stretch
 	inst.TextureLength = if packed then (layer.textureLength or 1) * params.size else 1
 	if inst:IsA("Beam") then
 		inst.TextureSpeed = if packed then layer.textureSpeed or 0 else 0
@@ -613,6 +643,39 @@ LayerBuilders.light = function(ctx, key, layer)
 	end
 end
 
+-- Roblox draws a beam's texture with the image's top at Attachment0, so a textured beam is turned
+-- end for end: the image's top lands at the layer's `to` end (a jet's tip, a strip's far end) and
+-- every per-end property moves with it, so the beam keeps its shape, colours and scroll direction
+local function reversedColors(seq: ColorSequence): ColorSequence
+	local points = {}
+	for i = #seq.Keypoints, 1, -1 do
+		local k = seq.Keypoints[i]
+		table.insert(points, ColorSequenceKeypoint.new(1 - k.Time, k.Value))
+	end
+	return ColorSequence.new(points)
+end
+
+local function reversedNumbers(seq: NumberSequence): NumberSequence
+	local points = {}
+	for i = #seq.Keypoints, 1, -1 do
+		local k = seq.Keypoints[i]
+		table.insert(points, NumberSequenceKeypoint.new(1 - k.Time, k.Value, k.Envelope))
+	end
+	return NumberSequence.new(points)
+end
+
+function Builder.putTextureTopAtEnd(beam: Beam)
+	if beam.Texture == "" then
+		return
+	end
+	beam.Attachment0, beam.Attachment1 = beam.Attachment1, beam.Attachment0
+	beam.Width0, beam.Width1 = beam.Width1, beam.Width0
+	beam.CurveSize0, beam.CurveSize1 = -beam.CurveSize1, -beam.CurveSize0
+	beam.Color = reversedColors(beam.Color)
+	beam.Transparency = reversedNumbers(beam.Transparency)
+	beam.TextureSpeed = -beam.TextureSpeed
+end
+
 LayerBuilders.beam = function(ctx, key, layer)
 	local params: Params = ctx.params
 	-- `curve0` and `curve1` (studs) bend the beam along each end's X axis, which `tilt0` and `tilt1`
@@ -621,7 +684,8 @@ LayerBuilders.beam = function(ctx, key, layer)
 	-- `frame0` and `frame1` ({ right, up }) set each end's frame outright, in place of `tilt0`/`tilt1`:
 	-- a curved flat beam needs its right axis along the curve and its up across it
 	local a0 = attachment(ctx, key .. ":a", (layer.from or Vector3.zero) * params.size, layer.tilt0, nil, layer.frame0)
-	local a1 = attachment(ctx, key .. ":b", (layer.to or Vector3.new(0, 0, -10)) * params.size, layer.tilt1, nil, layer.frame1)
+	local a1 =
+		attachment(ctx, key .. ":b", (layer.to or Vector3.new(0, 0, -10)) * params.size, layer.tilt1, nil, layer.frame1)
 	local beam = getOrCreate(ctx.existing, ctx.wanted, key, "Beam", ctx.root) :: Beam
 	beam.Name = layer.name or "Beam"
 	beam.Attachment0 = a0
@@ -648,8 +712,12 @@ LayerBuilders.beam = function(ctx, key, layer)
 	beam.CurveSize1 = (layer.curve1 or 0) * params.size
 	-- `segments`: how many straight runs Roblox draws the curve as; a few make a polyline with sharp
 	-- corners where the curve passes a third, two thirds... of the way (a jagged edge from one beam)
-	beam.Segments = if type(layer.segments) == "number" then math.clamp(math.floor(layer.segments), 1, 50) elseif curved then 24 else 1
+	beam.Segments = if type(layer.segments) == "number"
+		then math.clamp(math.floor(layer.segments), 1, 50)
+		elseif curved then 24
+		else 1
 	ribbonTexture(ctx, layer, beam)
+	Builder.putTextureTopAtEnd(beam)
 	setStreaming(beam, ctx, function()
 		beam.Enabled = true
 	end, function()
@@ -720,7 +788,8 @@ LayerBuilders.shell = function(ctx, key, layer)
 			found:Destroy()
 		end
 		local ok, made = pcall(function()
-			return game:GetService("AssetService"):CreateMeshPartAsync(if ctx.assets[layer.mesh] then meshId else preview[layer.mesh])
+			return game:GetService("AssetService")
+				:CreateMeshPartAsync(if ctx.assets[layer.mesh] then meshId else preview[layer.mesh])
 		end)
 		if not ok or not made then
 			warn("[EasyVFX] Could not load mesh " .. meshId .. ": " .. tostring(made))
@@ -822,7 +891,8 @@ LayerBuilders.part = function(ctx, key, layer)
 		local d = math.max(root.Size.X, root.Size.Y, root.Size.Z) * (layer.scale or 1) * params.size
 		part.Size = Vector3.new(d, d, d)
 	end
-	part.CFrame = root.CFrame * CFrame.new(if typeof(layer.offset) == "Vector3" then layer.offset * params.size else Vector3.zero)
+	part.CFrame = root.CFrame
+		* CFrame.new(if typeof(layer.offset) == "Vector3" then layer.offset * params.size else Vector3.zero)
 	part.Anchored = false
 	part.Massless = true
 	part.CanCollide = false
@@ -941,11 +1011,8 @@ end
 function Builder.create(params: Params, placement: Placement, assets: Assets?): BasePart
 	local root = Instance.new("Part")
 	root.Name = Builder.effectName(params.preset)
-	root.Size = Vector3.new(
-		math.max(0.2, placement.size.X),
-		math.max(0.2, placement.size.Y),
-		math.max(0.2, placement.size.Z)
-	)
+	root.Size =
+		Vector3.new(math.max(0.2, placement.size.X), math.max(0.2, placement.size.Y), math.max(0.2, placement.size.Z))
 	root.CFrame = placement.cframe
 	root.Transparency = 1
 	root.CanCollide = false
