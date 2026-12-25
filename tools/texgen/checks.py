@@ -15,6 +15,8 @@
 
 import numpy as np
 
+import bank
+
 BORDER = 2 / 255  # the most alpha allowed on a sprite's border
 EMPTY = 1 / 255  # the most alpha allowed anywhere in a dissolve's last frame
 SEAM = 2.5  # a tiled edge may differ at most this many times the texture's typical neighbour difference
@@ -42,6 +44,20 @@ def seam(alpha, axis):
     edge = np.abs(a[:, 0] - a[:, -1]).mean()
     inner = np.abs(np.diff(a, axis=1)).mean()
     return float(edge / max(inner, 1e-4)), float(edge)
+
+
+def check_file(tex_id, fresh=False):
+    """check() on a texture's committed file; fresh also compares it with a new render."""
+    rgba = bank.read(tex_id)
+    if rgba is None:
+        return [f"not built (run `texgen build {tex_id}`)"]
+    fails = check(bank.get(tex_id), rgba)
+    if fresh:
+        drawn, _ = bank.render(tex_id)
+        diff = np.abs(drawn[..., 3].astype(int) - rgba[..., 3].astype(int))
+        if drawn.shape != rgba.shape or diff.mean() > 0.5 or diff.max() > 24:
+            fails.append("stale: the recipe no longer draws the committed file (run `texgen build`)")
+    return fails
 
 
 def check(entry, rgba):

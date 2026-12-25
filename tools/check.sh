@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the plugin and runs every check. Tools are taken from PATH unless
-# ROJO / LUNE / LUAU_LSP / LUAU_DEFS are set.
+# ROJO / LUNE / LUAU_LSP / LUAU_DEFS are set. TEXGEN_JOBS sets how many textures are
+# checked at once (default 1; CI sets one per core).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,7 +38,7 @@ echo "== texgen selftest"
 "$PYTHON" tools/texgen selftest | tail -1
 
 echo "== texgen check (library v4 matches its recipes and the rules)"
-"$PYTHON" tools/texgen check --fresh | tail -1
+"$PYTHON" tools/texgen check --fresh --jobs "${TEXGEN_JOBS:-1}" | tail -1
 
 echo "== meshgen selftest and check (the mesh set matches its recipes and the rules)"
 "$PYTHON" tools/meshgen selftest | tail -1

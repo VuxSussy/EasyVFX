@@ -3,7 +3,7 @@
     python tools/texgen list                          every id, its kind, size and use
     python tools/texgen build [ids ...]               render into pack/generated (+ manifest.json)
     python tools/texgen build <id> --seed 7 --size 512 --set ease=2 -o out.png    a variant, written elsewhere
-    python tools/texgen check [ids ...] [--fresh]     the plan's rules; --fresh also re-renders and compares
+    python tools/texgen check [ids ...] [--fresh] [--jobs N]    the plan's rules; --fresh also re-renders and compares
     python tools/texgen sheet [-o path] [--tint #rrggbb]   the contact sheet (and the strips, tiled twice)
     python tools/texgen gif <id> [--fps 20]           a flipbook or sheet, frame by frame
     python tools/texgen selftest                      the primitives' maths and one planted bad case per rule
@@ -17,14 +17,15 @@ of it. numpy and Pillow only (tools/evfx/requirements.txt). docs/texgen.md has t
 """
 
 import argparse
+import itertools
 import json
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import bank  # noqa: E402
@@ -97,18 +98,12 @@ def cmd_check(args):
     for i in clash:
         print(f"{i}: its file name is already taken in pack/textures")
         bad += 1
-    for i in names:
-        rgba = bank.read(i)
-        if rgba is None:
-            print(f"{i}: not built (run `texgen build {i}`)")
-            bad += 1
-            continue
-        fails = checks.check(dict(bank.get(i)), rgba)
-        if args.fresh:
-            fresh, _ = bank.render(i)
-            diff = np.abs(fresh[..., 3].astype(int) - rgba[..., 3].astype(int))
-            if fresh.shape != rgba.shape or diff.mean() > 0.5 or diff.max() > 24:
-                fails.append("stale: the recipe no longer draws the committed file (run `texgen build`)")
+    if args.jobs > 1:  # each texture seeds its own generator, so the order they render in changes nothing
+        with ProcessPoolExecutor(args.jobs) as pool:
+            results = list(pool.map(checks.check_file, names, itertools.repeat(args.fresh)))
+    else:
+        results = (checks.check_file(i, args.fresh) for i in names)
+    for i, fails in zip(names, results):
         if fails:
             bad += 1
             print(f"{i}: " + "; ".join(fails))
@@ -237,6 +232,7 @@ def main(argv=None):
     p = sub.add_parser("check")
     p.add_argument("ids", nargs="*")
     p.add_argument("--fresh", action="store_true")
+    p.add_argument("--jobs", type=int, default=1, help="textures checked at once, one process each (default 1)")
     p.set_defaults(fn=cmd_check)
     p = sub.add_parser("sheet")
     p.add_argument("ids", nargs="*")

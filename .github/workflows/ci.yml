@@ -30,6 +30,9 @@ jobs:
 
       - name: Build, type check and test
         run: tools/check.sh
+        env:
+          TEXGEN_JOBS: 4  # the runner's cores
+          OPENBLAS_NUM_THREADS: 1  # one thread per process, so the jobs don't compete
 
       - name: Committed plugin build is up to date
         run: |

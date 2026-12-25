@@ -10,7 +10,7 @@ python3 tools/texgen list                       # every id: kind, size, role, us
 python3 tools/texgen build                      # all of it, into pack/generated (+ manifest.json)
 python3 tools/texgen sheet -o docs/texgen/sheet.png   # the contact sheet, and strips.png next to it
 python3 tools/texgen gif flip/slash_erode       # a flipbook, frame by frame
-python3 tools/texgen check --fresh              # the rules, and the files still match their recipes
+python3 tools/texgen check --fresh              # the rules, and the files still match their recipes; --jobs 4 for four at once
 python3 tools/texgen build shape/godray_fan --seed 9 --set rays=40 -o /tmp/fan.png   # a variant, written elsewhere
 ```
 
