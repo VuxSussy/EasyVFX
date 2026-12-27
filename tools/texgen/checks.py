@@ -44,6 +44,14 @@ def seam(alpha, axis):
     return float(edge / max(inner, 1e-4)), float(edge)
 
 
+def is_stale(fresh, committed):
+    """Whether the committed texture still matches the freshly rendered recipe."""
+    if fresh.shape != committed.shape:
+        return True
+    diff = np.abs(fresh[..., 3].astype(int) - committed[..., 3].astype(int))
+    return diff.mean() > 0.5 or diff.max() > 24
+
+
 def check(entry, rgba):
     fails = []
     h, w = rgba.shape[:2]

@@ -106,8 +106,7 @@ def cmd_check(args):
         fails = checks.check(dict(bank.get(i)), rgba)
         if args.fresh:
             fresh, _ = bank.render(i)
-            diff = np.abs(fresh[..., 3].astype(int) - rgba[..., 3].astype(int))
-            if fresh.shape != rgba.shape or diff.mean() > 0.5 or diff.max() > 24:
+            if checks.is_stale(fresh, rgba):
                 fails.append("stale: the recipe no longer draws the committed file (run `texgen build`)")
         if fails:
             bad += 1
