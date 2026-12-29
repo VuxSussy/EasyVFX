@@ -108,6 +108,19 @@ def planted():
     fails({"kind": "source"}, src, "top and bottom", "source that doesn't tile vertically")
 
 
+def freshness():
+    saved = np.zeros((64, 64, 4), np.uint8)
+    resized = np.zeros((128, 128, 4), np.uint8)
+    ok(checks.is_stale(resized, saved), "freshness: changed dimensions are stale")
+    ok(not checks.is_stale(saved.copy(), saved), "freshness: same alpha passes")
+    changed = saved.copy()
+    changed[..., 3] = 1
+    ok(checks.is_stale(changed, saved), "freshness: mean alpha difference above 0.5 is stale")
+    changed = saved.copy()
+    changed[32, 32, 3] = 25
+    ok(checks.is_stale(changed, saved), "freshness: peak alpha difference above 24 is stale")
+
+
 def recipes_small():
     for i in bank.ids():
         e = bank.get(i)
@@ -154,6 +167,7 @@ def measuring():
 def run():
     primitives()
     planted()
+    freshness()
     measuring()
     recipes_small()
     for f in _fails:
