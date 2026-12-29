@@ -17,8 +17,16 @@ echo "== type check (strict)"
 "$ROJO" sourcemap default.project.json -o sourcemap.json
 # The two bootstrap scripts require ReplicatedStorage.EasyVFX, which only exists
 # after the plugin installs it into a place, so that one warning is expected.
-# luau-lsp exits non-zero on any diagnostic, so judge by the filtered output instead.
-analysis=$("$LUAU_LSP" analyze --platform=roblox --definitions="$LUAU_DEFS" --sourcemap=sourcemap.json src 2>&1 || true)
+# The pinned luau-lsp returns 1 on diagnostics or setup failure. Tolerate
+# that status only when the known missing-plugin diagnostic was reported;
+# crashes and other non-zero statuses must never silently pass.
+analysis_status=0
+analysis=$("$LUAU_LSP" analyze --platform=roblox --definitions="$LUAU_DEFS" --sourcemap=sourcemap.json src 2>&1) || analysis_status=$?
+if [ "$analysis_status" -ne 0 ] && { [ "$analysis_status" -ne 1 ] || ! grep -Fq "TypeError: Unknown require: game/ReplicatedStorage/EasyVFX" <<<"$analysis"; }; then
+	printf '%s\n' "$analysis"
+	echo "luau-lsp analyze failed (exit $analysis_status)"
+	exit "$analysis_status"
+fi
 errors=$(printf '%s\n' "$analysis" \
 	| grep -v -e "Unknown require: game/ReplicatedStorage/EasyVFX" -e '^\[INFO\]' -e '^\[WARN\]' | grep . || true)
 if [ -n "$errors" ]; then
